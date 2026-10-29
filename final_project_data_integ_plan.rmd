@@ -1,0 +1,30 @@
+---
+title: "Final Project Data Integration Plan"
+author: "Ari, Tana, Ahmed (Order of the Forest)"
+date: ""
+output: pdf_document
+---
+
+# Prompt
+
+Submit a 1-2 page Final Project Data Integration Plan. Include:
+- A short description of the methane flux question you want to answer.
+- A table of at least five candidate predictors with source, units, spatial resolution, temporal resolution, static/dynamic status, and join key.
+- One paragraph describing likely missingness, scale mismatch, or join problems.
+- A short workflow diagram or pseudocode showing how you will compile your modeling table.
+- One validation check you will use before modeling.
+- A brief plan for comparing flux mean and variability across sites, including which predictors you would use to calculate tower dissimilarity
+
+## Predictors table
+
+THIS IS AN EXAMPLE PLEASE CHANGE
+
+| Source | Data Type | Static or Dynamic? | What It Adds | Join Key | Units |
+|---|---|---|---|---| ---|
+|`FluxNet_Sites_2024.csv` | Tabular points | Static | site location, ecosystem type, site MAT/MAP | `SITE_ID` | NA |
+
+
+## Notes
+
+
+
