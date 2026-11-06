@@ -12,15 +12,7 @@ editor_options:
     wrap: sentence
 ---
 
-## Assingment Instructions
-Sensitivity analysis is part of model interpretation, not just a plotting step. For Yale-Myers wetlands, we especially care about whether high-methane scenarios are supported bythe training data. Use the objects created above to answer:
-
-- Which predictor produced the largest one-at-a-time change in predicted methane flux?
-- Which scenario produced the highest predicted methane flux, and was it inside the training domain?
-- How does the temperature × EVI response differ between WET and the other ecosystem classes?
-- Do variable importance and sensitivity tell the same story?
-- What would make you cautious about using this model to estimate methane flux for Yale-Myers wetlands?
-
+## Assignment Instructions
 Prepare a short sensitivity analysis report for your final methane flux model. Include:
 
 - [ ] The final model formula and a training-domain summary table.
@@ -53,6 +45,13 @@ $$\begin{aligned}
 
 ## Analysis and Conclusion
 
+Sensitivity analysis is part of model interpretation, not just a plotting step. For Yale-Myers wetlands, we especially care about whether high-methane scenarios are supported bythe training data. Use the objects created above to answer:
+
+- [ ] Which predictor produced the largest one-at-a-time change in predicted methane flux?
+- [ ] Which scenario produced the highest predicted methane flux, and was it inside the training domain?
+- [ ] How does the temperature × EVI response differ between WET and the other ecosystem classes?
+- [ ] Do variable importance and sensitivity tell the same story?
+- [ ] What would make you cautious about using this model to estimate methane flux for Yale-Myers wetlands?
 
 ```{r, echo=FALSE, ref.label='fig1', fig.cap="Place holder caption", fig.align='center', out.width="70%", fig.pos='H'}
 ```
