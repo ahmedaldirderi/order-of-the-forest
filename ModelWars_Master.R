@@ -31,7 +31,7 @@ print_all <- function(x) print(as_tibble(x), n = Inf, width = Inf)
 ## 1.2 Settings ----
 
 ### 1.2.1 What to run ----
-RUN_PASSES <- c("ecosystem", "clusters", "temperature", "soil_temp", "climate", "soil", "wad2m", "fan_wtd",
+RUN_PASSES <- c("ecosystem", "site_class", "clusters", "temperature", "soil_temp", "climate", "soil", "wad2m", "fan_wtd",
                 "swg", "soil_moisture", "unusual_sites", "combinations")
 RUN_EXAM   <- TRUE
 
@@ -53,8 +53,9 @@ N_CORES   <- if (.Platform$OS.type == "windows") 1 else max(1, detectCores() - 2
 
 ### 1.2.4 Files ----
 STATIC_FILE      <- "data/products/methane_model_data.RDATA"  # saved by DataIntegration.R
-CORRECTIONS_FILE <- "data/igbp_standard_corrections.csv"      # worksheet from IGBP_Audit.R
-CH4_META_FILE    <- "data/FLUXNET-CH4_metadata.csv"           # FLUXNET-CH4 metadata (SITE_CLASSIFICATION)
+CORRECTIONS_FILE <- "data/igbp_standard_corrections.csv"      # written by section 2.3.1 (your vetted corrections)
+CH4_META_FILE    <- NA     # FLUXNET-CH4 metadata csv; NA = find the csv in CH4_META_DIR that has SITE_ID and SITE_CLASSIFICATION
+CH4_META_DIR     <- "data/raw"
 WAD2M_NC         <- "data/WAD2M_wetlands_2000-2020_025deg_Ver2.0.nc"  # global monthly inundated fraction (2.4.1)
 WAD2M_VAR        <- NA     # NA = detect the inundated-fraction variable in the file
 FAN_FILE         <- "data/processed/fan_wtd_site_monthly.csv"  # your Fan et al. extraction (SITE, month, WTD_*_m)
@@ -68,7 +69,7 @@ REEXTRACT        <- FALSE              # TRUE redoes the cached extractions
 EXAM_RDATA       <- NA     # e.g. "GROUPNAME_2026.RDATA" to examine a saved submission instead
 LEADERBOARD_HTML <- "data/products/leaderboard.html"   # section 6 writes the full record here
 SCREEN_ROWS_IN_TABLE <- Inf  # rows of the combination screen in the HTML (Inf = all)
-SAVE_SUBMISSION  <- "ORDEROFTHEFOREST_2026.RDATA"     # e.g. "GROUPNAME_2026.RDATA" to save fch4_rf, train, test after the exam
+SAVE_SUBMISSION  <- NA     # e.g. "GROUPNAME_2026.RDATA" to save fch4_rf, train, test after the exam
 
 ### 1.2.5 Combination search (section 4.7) ----
 MAX_GROUPS      <- 3               # most variable groups in one model (groups are listed in 4.7.1)
@@ -140,25 +141,99 @@ if (file.exists(STATIC_FILE)) {
 ## 2.3 Ecosystem labels ----
 
 ### 2.3.1 Corrected IGBP (17 standard codes only) ----
-dat <- mutate(dat, IGBP_fixed = IGBP)
-if (file.exists(CORRECTIONS_FILE)) {
-  corr <- read.csv(CORRECTIONS_FILE, colClasses = "character") %>%
-    transmute(SITE, IGBP_new = toupper(trimws(IGBP_fixed))) %>%
-    filter(IGBP_new %in% STANDARD_IGBP) %>% distinct(SITE, .keep_all = TRUE)
-  dat <- dat %>% left_join(corr, by = "SITE") %>%
-    mutate(IGBP_fixed = coalesce(IGBP_new, IGBP)) %>% select(-IGBP_new)
+# Corrections vetted by the group (Nov 2026). A site is relabeled only where a documented source
+# describes cover that contradicts its original label's definition; flux never decides a label.
+# Every other site keeps its original IGBP. Running this section writes the table below to
+# CORRECTIONS_FILE (the old file, if different, is kept once as a .bak copy).
+igbp_corrections <- tribble(
+  ~SITE,    ~IGBP_original, ~IGBP_fixed, ~source_url, ~source_says,
+  "NZ-Kop", "EBF", "WET", "https://portal.tern.org.au/metadata/135a7c5c-2f84-401a-8f1d-8ba02da080a5 ; https://doi.org/10.5194/bg-14-4563-2017",
+  "Raised peat bog dominated by wire rush (Empodisma), sedges and low manuka; not a >2 m forest with >60% cover (EBF).",
+  "US-MAC", "WET", "GRA", "https://ameriflux.lbl.gov/sites/siteinfo/US-MAC",
+  "AmeriFlux describes the site as improved pasture; no permanent water, so WET does not fit.",
+  "SE-Deg", "GRA", "WET", "https://fluxnet.org/sites/siteinfo/SE-Deg ; https://sweden.icos-cp.eu/degero",
+  "FLUXNET: mixed acid mire; ICOS: nutrient-poor fen, growing-season water table 10-25 cm below the surface.",
+  "US-Uaf", "ENF", "OSH", "https://ameriflux.lbl.gov/sites/siteinfo/US-Uaf",
+  "AmeriFlux: open black spruce on discontinuous permafrost; open stand judged below ENF's >60% tree cover.")
+stopifnot(all(igbp_corrections$IGBP_fixed %in% STANDARD_IGBP))
+
+# check the original labels still match the class table before applying anything
+orig <- distinct(dat, SITE, IGBP)
+chk <- left_join(igbp_corrections, orig, by = "SITE")
+if (any(is.na(chk$IGBP))) cat("NOTE: not in the class table, ignored:", paste(chk$SITE[is.na(chk$IGBP)], collapse = ", "), "\n")
+if (any(!is.na(chk$IGBP) & chk$IGBP != chk$IGBP_original)) {
+  cat("WARNING: original IGBP differs from the table for:", paste(chk$SITE[!is.na(chk$IGBP) & chk$IGBP != chk$IGBP_original], collapse = ", "), "\n")
 }
-dat <- mutate(dat, IGBP_fixed_model = collapse_levels(IGBP_fixed, SITE), is_wet_fixed = wet_flag(IGBP_fixed))
+
+# save (overwrites CORRECTIONS_FILE; a different earlier version is kept once as .bak)
+dir.create(dirname(CORRECTIONS_FILE), recursive = TRUE, showWarnings = FALSE)
+if (file.exists(CORRECTIONS_FILE)) {
+  old <- tryCatch(read.csv(CORRECTIONS_FILE, colClasses = "character"), error = function(e) NULL)
+  same <- !is.null(old) && identical(names(old), names(igbp_corrections)) &&
+    isTRUE(all.equal(as.data.frame(old), as.data.frame(igbp_corrections), check.attributes = FALSE))
+  bak <- paste0(CORRECTIONS_FILE, ".bak")
+  if (!same && !file.exists(bak)) { file.copy(CORRECTIONS_FILE, bak); cat("Previous worksheet kept as", bak, "\n") }
+}
+write.csv(igbp_corrections, CORRECTIONS_FILE, row.names = FALSE)
+
+dat <- dat %>%
+  left_join(select(igbp_corrections, SITE, IGBP_new = IGBP_fixed), by = "SITE") %>%
+  mutate(IGBP_fixed = coalesce(IGBP_new, IGBP)) %>% select(-IGBP_new) %>%
+  mutate(IGBP_fixed_model = collapse_levels(IGBP_fixed, SITE), is_wet_fixed = wet_flag(IGBP_fixed))
+cat("\n==== Corrected IGBP (saved to", CORRECTIONS_FILE, ") ====\n")
+distinct(dat, SITE, IGBP, IGBP_fixed) %>% filter(IGBP != IGBP_fixed) %>% print_all()
+cat("Sites per class after correction (classes under 3 sites become Other in IGBP_fixed_model):\n")
+distinct(dat, SITE, IGBP_fixed) %>% count(IGBP_fixed, name = "sites") %>% arrange(desc(sites)) %>% print_all()
 
 ### 2.3.2 FLUXNET-CH4 site classification ----
-if (file.exists(CH4_META_FILE)) {
-  meta <- read.csv(CH4_META_FILE, colClasses = "character") %>%
-    rename(SITE = SITE_ID) %>% distinct(SITE, .keep_all = TRUE)
-  dat <- dat %>% left_join(select(meta, SITE, any_of(c("SITE_CLASSIFICATION", "DOM_VEG"))), by = "SITE")
-  if ("SITE_CLASSIFICATION" %in% names(dat)) {
-    dat <- mutate(dat, site_class = collapse_levels(na_if(SITE_CLASSIFICATION, ""), SITE))
+# SITE_CLASSIFICATION from the FLUXNET-CH4 metadata (Bog, Fen, Marsh, Swamp, Wet tundra, Salt marsh,
+# Mangrove, Rice, Lake, Drained, Upland): a methane-oriented class that IGBP lacks (IGBP lumps bogs,
+# marshes and rice together, and calls some wetlands EBF, GRA or ENF). Labels come from the metadata
+# only, never from flux. Three versions:
+#   site_class  the raw classes; classes with fewer than 3 sites become "Other" (workshop rule)
+#   site_group  classes merged by mechanism: Peatland (bog, fen), Marsh_swamp, Coastal (salt marsh,
+#               mangrove), Wet_tundra, Rice, Drained, Upland, Lake; groups under 3 sites -> "Other"
+#   site_wet    natural wetland (bog, fen, marsh, swamp, wet tundra, salt marsh, mangrove) vs not
+find_ch4_meta <- function() {
+  if (!is.na(CH4_META_FILE)) return(if (file.exists(CH4_META_FILE)) CH4_META_FILE else NA_character_)
+  if (!dir.exists(CH4_META_DIR)) return(NA_character_)
+  files <- list.files(CH4_META_DIR, pattern = "\\.csv$", recursive = TRUE, full.names = TRUE, ignore.case = TRUE)
+  files <- files[!grepl("__MACOSX|/\\._|_(HH|HR|DD|WW|MM)_", files)]
+  for (f in files) {
+    hdr <- tryCatch(names(read.csv(f, nrows = 1, check.names = FALSE)), error = function(e) character(0))
+    if (all(c("SITE_ID", "SITE_CLASSIFICATION") %in% hdr)) return(f)
   }
-  if ("DOM_VEG" %in% names(dat)) dat <- mutate(dat, dom_veg = factor(na_if(DOM_VEG, "")))
+  NA_character_
+}
+meta_path <- find_ch4_meta()
+if (is.na(meta_path)) {
+  cat("\nFLUXNET-CH4 metadata: no csv with SITE_ID and SITE_CLASSIFICATION found in",
+      if (is.na(CH4_META_FILE)) CH4_META_DIR else CH4_META_FILE, "- site-class models will be skipped\n")
+} else {
+  meta <- read.csv(meta_path, colClasses = "character", check.names = FALSE) %>%
+    transmute(SITE = trimws(SITE_ID), SITE_CLASSIFICATION = na_if(trimws(SITE_CLASSIFICATION), "")) %>%
+    filter(!is.na(SITE_CLASSIFICATION)) %>% distinct(SITE, .keep_all = TRUE)
+  dat <- dat %>%
+    left_join(meta, by = "SITE") %>%
+    mutate(site_group_raw = case_when(
+      SITE_CLASSIFICATION %in% c("Bog", "Fen")              ~ "Peatland",
+      SITE_CLASSIFICATION %in% c("Marsh", "Swamp")          ~ "Marsh_swamp",
+      SITE_CLASSIFICATION %in% c("Salt marsh", "Mangrove")  ~ "Coastal",
+      SITE_CLASSIFICATION == "Wet tundra"                   ~ "Wet_tundra",
+      !is.na(SITE_CLASSIFICATION)                           ~ SITE_CLASSIFICATION),
+      site_class = collapse_levels(SITE_CLASSIFICATION, SITE),
+      site_group = collapse_levels(site_group_raw, SITE),
+      site_wet = factor(case_when(
+        SITE_CLASSIFICATION %in% c("Bog", "Fen", "Marsh", "Swamp", "Wet tundra", "Salt marsh", "Mangrove") ~ "wetland",
+        !is.na(SITE_CLASSIFICATION) ~ "not wetland"), levels = c("not wetland", "wetland")))
+  sc <- distinct(dat, SITE, IGBP, SITE_CLASSIFICATION, site_group)
+  cat("\n==== FLUXNET-CH4 site classification (", meta_path, ") ====\n",
+      "sites matched: ", sum(!is.na(sc$SITE_CLASSIFICATION)), " of ", nrow(sc), "\n", sep = "")
+  if (any(is.na(sc$SITE_CLASSIFICATION))) cat("not in the metadata:", paste(sc$SITE[is.na(sc$SITE_CLASSIFICATION)], collapse = ", "), "\n")
+  cat("Sites per class and the group it goes into:\n")
+  sc %>% count(SITE_CLASSIFICATION, site_group, name = "sites") %>% arrange(desc(sites)) %>% print_all()
+  cat("IGBP (rows) against SITE_CLASSIFICATION (columns):\n")
+  print(table(sc$IGBP, sc$SITE_CLASSIFICATION, useNA = "ifany"))
 }
 
 ### 2.3.3 Site clusters (k-means) ----
@@ -796,14 +871,28 @@ if ("ecosystem" %in% RUN_PASSES) {
     "wetland vs not wetland"     = mk("TA_F", "EVI", "is_wet"),
     "corrected IGBP"             = mk("TA_F", "EVI", "IGBP_fixed_model"),
     "corrected wetland vs not"   = mk("TA_F", "EVI", "is_wet_fixed"),
-    "site classification"        = mk("TA_F", "EVI", "site_class"),
-    "site class + dominant veg"  = mk("TA_F", "EVI", "site_class", "dom_veg"),
     "no ecosystem label"         = mk("TA_F", "EVI")))
 }
 
-### 4.1.2 Site clusters (k-means) ----
+### 4.1.2 FLUXNET-CH4 site classification ----
+# instead of IGBP (does it describe methane better?) and alongside IGBP (does it add to it?)
+if ("site_class" %in% RUN_PASSES) {
+  no_igbp <- setdiff(REF_TERMS, "IGBP_model")
+  run_pass("4.1.2", "FLUXNET-CH4 site classification, instead of or alongside IGBP", dat, list(
+    "class (reference)"                   = mk(REF_TERMS),
+    "site class instead of IGBP"          = mk(no_igbp, "site_class"),
+    "site group instead of IGBP"          = mk(no_igbp, "site_group"),
+    "wetland (metadata) instead of IGBP"  = mk(no_igbp, "site_wet"),
+    "+ site class"                        = mk(REF_TERMS, "site_class"),
+    "+ site group"                        = mk(REF_TERMS, "site_group"),
+    "+ wetland (metadata)"                = mk(REF_TERMS, "site_wet"),
+    "site group + MAT instead of IGBP"    = mk(no_igbp, "site_group", "climate_mat"),
+    "site group + season instead of IGBP" = mk(no_igbp, "site_group", "season_c", "season_s")))
+}
+
+### 4.1.3 Site clusters (k-means) ----
 if ("clusters" %in% RUN_PASSES) {
-  run_pass("4.1.2", "k-means site clusters, alongside or instead of IGBP", dat, list(
+  run_pass("4.1.3", "k-means site clusters, alongside or instead of IGBP", dat, list(
     "class (reference)"                      = mk(REF_TERMS),
     "+ your clusters"                     = mk(REF_TERMS, "cluster_yours"),
     "your clusters instead of IGBP"       = mk(setdiff(REF_TERMS, "IGBP_model"), "cluster_yours"),
@@ -932,7 +1021,7 @@ if ("combinations" %in% RUN_PASSES) {
   
   ### 4.7.1 Groups and options ----
   combo_groups <- list(
-    ecosystem      = list("IGBP_model", "is_wet", "IGBP_fixed_model", "is_wet_fixed", "site_class"),
+    ecosystem      = list("IGBP_model", "is_wet", "IGBP_fixed_model", "is_wet_fixed", "site_class", "site_group", "site_wet"),
     site_cluster   = list("cluster_yours", "cluster_pred"),
     air_temp       = list("TA_F"),
     annual_climate = list("climate_mat", "temp_range", c("climate_mat", "temp_range")),
@@ -1383,3 +1472,84 @@ if (requireNamespace("gt", quietly = TRUE) && file.exists("data/products/master_
 }
 
 cat("\n==== done ====\n")
+
+# 7 Ari's manual testing of arbitrarily chosen variables based on the html table :)  ----------------------------------------------------------------
+# Try one model
+# To drop a variable, put # at the start of its line. To add one, copy a line and
+# change the name. Every line needs its comma; the final NULL keeps that working.
+
+my_vars <- c(
+  "EVI",
+  "TA_F",
+  "climate_mat",        # MAT
+  "site_class",         # FLUXNET-CH4 class (swap for "site_group" or "site_wet")
+  "IGBP_fixed_model",   # corrected IGBP (swap for "IGBP_model" = original)
+  "cluster_pred",       # clusters made in the script (swap for "cluster_yours" = from your CSV)
+  "temp_range",
+  "soil_nitrogen",
+  "WAD2M_25km",
+  "stl1_C_10km",        # soil temperature 0-7 cm, 10 km
+  "stl2_C_10km",        # soil temperature 7-28 cm, 10 km
+  "swvl1_10km",         # soil moisture 0-7 cm, 10 km
+  "elevation_m",
+  "WTD_10km_m",         # Fan et al. water table depth, 10 km
+  "WTD_nearest_m",       # Fan et al. water table depth, nearest to tower
+  NULL)
+
+# which of these exist, and how many sites each keeps (rule: at least 70)
+sites_with <- function(v) {
+  if (!(v %in% names(dat))) return(0L)
+  n_distinct(dat$SITE[!is.na(dat[[v]])])
+}
+tibble(variable = my_vars,
+       in_data  = my_vars %in% names(dat),
+       sites    = map_int(my_vars, sites_with)) %>%
+  print_all()
+
+# which variables the forest leans on (fitted on every complete row)
+d <- dat[complete.cases(dat[c("FCH4_F_gC", my_vars)]), ]
+
+rf <- randomForest(mk(my_vars), data = d, ntree = 500, importance = TRUE,
+                   mtry = max(1, floor(length(my_vars) / 3)))
+round(importance(rf)[order(-importance(rf)[, "%IncMSE"]), ], 1)
+
+# scored against the class reference on the same rows, with every validation test
+try_out <- run_pass("try", "my model vs the class reference", dat, list(
+  "class (reference)" = mk(REF_TERMS),
+  "my model"          = mk(my_vars)))
+
+## Table for the model just tried ----
+library(gt)
+
+scheme_names <- c(rand80_20 = "Random 80/20", LOSO = "Leave one site out",
+                  LOCO = "Leave one country out", time = "Train early, test late")
+
+tbl_data <- try_out %>%
+  filter(scheme %in% names(scheme_names)) %>%
+  mutate(scheme = scheme_names[scheme]) %>%
+  select(model, p, n_sites, scheme, all_of(CORE)) %>%
+  pivot_wider(names_from = scheme, values_from = all_of(CORE), names_glue = "{scheme}__{.value}")
+metric_cols <- intersect(unlist(map(scheme_names, ~ paste0(.x, "__", CORE)), use.names = FALSE), names(tbl_data))
+tbl_data <- select(tbl_data, model, p, n_sites, all_of(metric_cols))
+
+try_tbl <- tbl_data %>%
+  gt(rowname_col = "model") %>%
+  tab_spanner_delim(delim = "__") %>%
+  fmt_number(columns = all_of(metric_cols), decimals = 3) %>%
+  cols_label(p = "predictors", n_sites = "sites") %>%
+  tab_header(title = "My model vs the class reference",
+             subtitle = paste("My model:", paste(my_vars, collapse = " + "))) %>%
+  tab_options(table.font.size = px(12))
+
+# green = the better of the two models in each column
+# (lower RMSE, MAE and |bias|; higher R2, adjusted R2, NSE, KGE and CCC)
+for (cl in metric_cols) {
+  m <- sub(".*__", "", cl)
+  v <- tbl_data[[cl]]
+  score <- if (m %in% c("r2", "adj_r2", "nse", "kge", "ccc")) v else if (m == "bias") -abs(v) else -v
+  try_tbl <- tab_style(try_tbl, style = list(cell_fill(color = "#d9f2d9"), cell_text(weight = "bold")),
+                       locations = cells_body(columns = all_of(cl), rows = which(score == max(score, na.rm = TRUE))))
+}
+
+try_tbl                                                    # opens in the Viewer
+# gtsave(try_tbl, "data/products/my_model_table.html")     # uncomment to save it
