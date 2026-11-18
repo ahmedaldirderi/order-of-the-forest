@@ -1,6 +1,5 @@
 # ModelWars_Mini.R
-# Tries every combination of 1 or 2 variables from each ecological group (up to 3
-# for soil), finds the most promising models quickly, scores those fully, and shows
+# Tries every combination of 1 or 2 variables from each ecological group, finds the most promising models quickly, scores those fully, and shows
 # the 20 best.
 
 # install.packages(c("tidyverse", "randomForest", "gt"))
@@ -26,22 +25,22 @@ data$soil_temp_0_7cm <- data$stl1_C_10km
 
 
 # The ecological groups ----
-# Every model takes 1 or 2 variables from every group, and 1 to 3 from soil.
-# Season (season_c + season_s) counts as one variable. Every buffer is 10 km.
+# Every model takes 1 or 2 variables from every group.
+# Season (season_c + season_s) counts as one variable. Water buffers are 0.5 km; soil temperature
+# and moisture (ERA5-Land) are 10 km, the smallest ERA5 radius we have.
 
 ecosystem  <- c("IGBP_fixed_model", "site_group", "site_class")
 climate    <- c("TA_F", "season_c + season_s", "koppen", "climate_mat")
 vegetation <- c("EVI", "GPP")
-water      <- c("gsw_water50_10km", "globgm_wtd_10km")
+water      <- c("gsw_water50_0.5km", "globgm_wtd_0.5km")
 soil       <- c("soil_temp_0_7cm", "soil_moisture_0_28cm", "soil_carbon", "soil_nitrogen")
 
-# every way to pick 1 or 2 variables from each group (1 to 3 for soil)
+# every way to pick 1 or 2 variables from each group
 ecosystem_picks  <- c(ecosystem,  combn(ecosystem,  2, paste, collapse = " + "))
 climate_picks    <- c(climate,    combn(climate,    2, paste, collapse = " + "))
 vegetation_picks <- c(vegetation, combn(vegetation, 2, paste, collapse = " + "))
 water_picks      <- c(water,      combn(water,      2, paste, collapse = " + "))
-soil_picks       <- c(soil,       combn(soil,       2, paste, collapse = " + "),
-                      combn(soil,       3, paste, collapse = " + "))
+soil_picks       <- c(soil,       combn(soil,       2, paste, collapse = " + "))
 
 combos <- expand.grid(ecosystem = ecosystem_picks, climate = climate_picks, vegetation = vegetation_picks,
                       water = water_picks, soil = soil_picks, stringsAsFactors = FALSE)
@@ -132,12 +131,17 @@ results <- mclapply(1:nrow(best50), function(i) {
   r  <- cor(observed, predicted)
   r2 <- r^2
   
+  # RMSE of each left-out site on its own, then the average over sites
+  # (every site counts equally, however many months it has)
+  site_rmse <- tapply((predicted - observed)^2, model_data$SITE, function(x) sqrt(mean(x)))
+  
   data.frame(
     model       = paste(variables, collapse = " + "),
     variables   = p,
     sites       = length(unique(model_data$SITE)),
     rows        = n,
     loso_rmse   = sqrt(mean((predicted - observed)^2)),
+    loso_mean_rmse = mean(site_rmse, na.rm = TRUE),
     loso_mae    = mean(abs(predicted - observed)),
     loso_r2     = r2,
     loso_adj_r2 = 1 - (1 - r2) * (n - 1) / (n - p - 1),
@@ -167,20 +171,21 @@ table <- top20 %>%
   relocate(model, .after = last_col()) %>%
   gt() %>%
   tab_header(title = "Top 20 random forest models",
-             subtitle = "Sorted by leave-one-site-out RMSE (lower is better). All buffers 10 km.") %>%
+             subtitle = "Sorted by leave-one-site-out RMSE (lower is better). Water buffers 0.5 km, soil temperature and moisture 10 km.") %>%
   tab_spanner(label = "Leave one site out",
-              columns = c(loso_rmse, loso_mae, loso_r2, loso_adj_r2, loso_bias, loso_nse, loso_kge)) %>%
+              columns = c(loso_rmse, loso_mean_rmse, loso_mae, loso_r2, loso_adj_r2, loso_bias, loso_nse, loso_kge)) %>%
   tab_spanner(label = "Random 80/20 split", columns = c(split_rmse, split_r2)) %>%
   cols_label(rank = "#", model = "variables", variables = "n vars",
-             loso_rmse = "RMSE", loso_mae = "MAE", loso_r2 = "R2", loso_adj_r2 = "adj. R2",
+             loso_rmse = "RMSE", loso_mean_rmse = "mean site RMSE", loso_mae = "MAE", loso_r2 = "R2", loso_adj_r2 = "adj. R2",
              loso_bias = "bias", loso_nse = "NSE", loso_kge = "KGE",
              split_rmse = "RMSE", split_r2 = "R2") %>%
-  fmt_number(columns = c(loso_rmse, loso_mae, loso_r2, loso_adj_r2, loso_bias, loso_nse, loso_kge,
+  fmt_number(columns = c(loso_rmse, loso_mean_rmse, loso_mae, loso_r2, loso_adj_r2, loso_bias, loso_nse, loso_kge,
                          split_rmse, split_r2), decimals = 3) %>%
   cols_width(model ~ px(320)) %>%
   opt_row_striping() %>%
   tab_style(style = cell_fill(color = "#e8f5e9"), locations = cells_body(rows = 1)) %>%
   tab_options(table.font.size = px(12), container.width = pct(100), container.overflow.x = TRUE) %>%
+  tab_source_note("RMSE = error over all left-out months pooled; mean site RMSE = each left-out site's RMSE, averaged over sites.") %>%
   tab_source_note("Models with GPP use 71 sites (no MODIS GPP at UK-LBT and US-ORv); the others use up to 73.")
 
 table
