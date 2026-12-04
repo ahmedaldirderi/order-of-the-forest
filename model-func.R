@@ -6,10 +6,13 @@ library(xgboost)
 # Fallback metric helper (use your existing model_metrics() if already defined)
 if (!exists("model_metrics")) {
   model_metrics <- function(observed, predicted) {
+	  n <- length(observed)
+	  p <- ncol(observed) - 1
     tibble(
       rmse = sqrt(mean((observed - predicted)^2, na.rm = TRUE)),
       mae  = mean(abs(observed - predicted), na.rm = TRUE),
       r2   = cor(observed, predicted, use = "complete.obs")^2,
+	  # adj_r2 <- 1 - ((1 - cor(observed, predicted, use = "complete.obs")^2) * (n - 1) / (n - p - 1)),
       bias = mean(predicted - observed, na.rm = TRUE)
     )
   }
