@@ -1,0 +1,6 @@
+.Rproj.user
+.Rhistory
+.Ruserdata
+.env
+*.DS_STORE
+data/*
