@@ -7,6 +7,7 @@ library(tidyterra)
 model_file <- "data/products/order_of_the_forest_glwd_2026.rdata"
 load(model_file)
 
+
 model_vars <- attr(terms(fch4_rf), "term.labels")
 model_vars
 
@@ -18,7 +19,8 @@ mappable_vars <- c(
   "season_s",
   "season_c",
   "soil_nitrogen",
-  "main_class_glwd"
+  "main_class_glwd",
+  
 )
 
 mappability <- tibble(
