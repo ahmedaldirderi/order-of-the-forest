@@ -17,23 +17,25 @@ Submit a 1-2 page Final Project Data Integration Plan. Include:
 
 ## Predictors table
 
+
 | Source | Data Type | Static or Dynamic? | What It Adds | Join Key | Units |
-|`FluxNet_Sites_2024.csv` | Tabular points | Static | site location, ecosystem type, site MAT/MAP | `SITE_ID` | NA |
-|`RANDOMFOREST_DATASET.RDATA` (class flux table, FLUXNET-CH4) | Tabular, site-months | Dynamic (monthly) | response `FCH4_F_gC`; tower air temperature `TA_F`, precipitation `P_F`, vapour pressure deficit `VPD_F`; MODIS MOD13A3 `EVI`, `NDVI`; reported IGBP class (`IGBP_model`) | `SITE` + `YearMon` | g C m$^{-2}$ month$^{-1}$; $^\circ$C; mm; hPa; unitless |
-|FLUXNET-CH4 site metadata (`data/raw`) | Tabular | Static | wetland/ecosystem classification (`site_class`, `site_group`, `site_class_up`, `site_wet`, `site_upland`), Köppen climate code (`koppen`), dominant vegetation (`dom_veg`) | `SITE_ID` | categorical |
-|`igbp_standard_corrections.csv` (group-made) | Tabular | Static | corrected IGBP class (`IGBP_fixed_model`) and wetland flag (`is_wet_fixed`) | `SITE` | categorical |
-|`GlobalClimate.tif` (course raster) | Raster, extracted at tower | Static | climate normals: `climate_mat`, `climate_map`, `climate_tmin`, `climate_tmax`; derived `temp_range` | `SITE_ID` | $^\circ$C; mm yr$^{-1}$ |
-|`GlobalSoil_grids.tif` (course raster) | Raster, extracted at tower | Static | `soil_ph`, `soil_nitrogen`, `soil_bulk_density` | `SITE_ID` | as stored in the course raster |
-|`Elevation.tif` (course raster) | Raster, extracted at tower | Static | `elevation_m` | `SITE_ID` | m |
-|SoilGrids 2.0 (ISRIC, via `geodata`) | Raster, 250 m | Static | soil organic carbon, 0--5 cm (`soil_carbon`) and 15--30 cm (`soil_carbon_30`) | `SITE` | g kg$^{-1}$ |
-|WAD2M v2.0 (NetCDF, 0.25$^\circ$) | Raster, area-weighted circles | Dynamic (monthly) | inundated wetland fraction within 5/10/25 km (`WAD2M_*km`), its site mean (`WAD2M_between_*`), monthly departure (`WAD2M_within_*`), and `WAD2M_x_MAT_*` | `SITE` + year + month | fraction (0--1) |
-|Fan et al. water table depth | Raster | Dynamic (monthly climatology) | water table depth at the nearest cell and within 5/10/25 km (`WTD_*`) | `SITE` + month | m below surface |
-|GLOBGM v1.0 steady-state water table (teammate) | Raster, about 1 km | Static | water table depth under the tower and within 5/10/25 km (`globgm_wtd*`); share of each circle within 1 m of the surface (`globgm_shallow_*`) | `SITE` | m; fraction |
-|SOIL-WATERGRIDS | Raster | Dynamic (monthly, 2006--2014) | soil saturation (`Sl_*`) and water table depth (`WTDH_*`, `WTDL_*`); only 47--54 sites, not used in models | `SITE` + year + month | fraction; m |
-|ERA5-Land | Raster, about 9 km, circles of 10/25 km | Dynamic (monthly) | soil temperature (`stl1`--`stl4`) and volumetric soil moisture (`swvl1`--`swvl4`) for 4 layers (0--7, 7--28, 28--100, 100--289 cm); lagged top-layer soil temperature | `SITE` + year + month | $^\circ$C; m$^3$ m$^{-3}$ |
-|MODIS MOD17A2HGF v061 (AppEEARS point sample) | Point sample, 500 m | Dynamic (8-day, averaged to monthly) | gross primary productivity `GPP`, last month's `GPP_lag1`, 3-month mean `GPP_3mo` | `SITE` + year + month | kg C m$^{-2}$ per 8 days |
-|JRC Global Surface Water v1.5 (occurrence) | Raster, 30 m, circles of 5/10/25 km | Static (1984--2024 summary) | mean water occurrence (`gsw_occ_*`), share of the circle that is water at least half the time (`gsw_water50_*`), share ever water (`gsw_ever_*`) | `SITE` | %; fraction |
-|Computed in our scripts | Derived | Dynamic or static | season (`season_c`, `season_s`), lagged air temperature (`TA_lag1`, `TA_3mo`), k-means site clusters (`cluster_pred`), soil moisture 0--28 cm, top-layer soil temperature | `SITE` (+ year + month) | unitless; $^\circ$C; mm; categorical |
+| --- | --- | --- | --- | --- | --- |
+| `FluxNet_Sites_2024.csv` | Tabular points | Static | site location, ecosystem type, site MAT/MAP | `SITE_ID` | NA |
+| `RANDOMFOREST_DATASET.RDATA` (class flux table, FLUXNET-CH4) | Tabular, site-months | Dynamic (monthly) | response `FCH4_F_gC`; tower air temperature `TA_F`, precipitation `P_F`, vapour pressure deficit `VPD_F`; MODIS MOD13A3 `EVI`, `NDVI`; reported IGBP class (`IGBP_model`) | `SITE` + `YearMon` | g C m$^{-2}$ month$^{-1}$; $^\circ$C; mm; hPa; unitless |
+| FLUXNET-CH4 site metadata (`data/raw`) | Tabular | Static | wetland/ecosystem classification (`site_class`, `site_group`, `site_class_up`, `site_wet`, `site_upland`), Köppen climate code (`koppen`), dominant vegetation (`dom_veg`) | `SITE_ID` | categorical |
+| `igbp_standard_corrections.csv` (group-made) | Tabular | Static | corrected IGBP class (`IGBP_fixed_model`) and wetland flag (`is_wet_fixed`) | `SITE` | categorical |
+| `GlobalClimate.tif` (course raster) | Raster, extracted at tower | Static | climate normals: `climate_mat`, `climate_map`, `climate_tmin`, `climate_tmax`; derived `temp_range` | `SITE_ID` | $^\circ$C; mm yr$^{-1}$ |
+| `GlobalSoil_grids.tif` (course raster) | Raster, extracted at tower | Static | `soil_ph`, `soil_nitrogen`, `soil_bulk_density` | `SITE_ID` | as stored in the course raster |
+| `Elevation.tif` (course raster) | Raster, extracted at tower | Static | `elevation_m` | `SITE_ID` | m |
+| SoilGrids 2.0 (ISRIC, via `geodata`) | Raster, 250 m | Static | soil organic carbon, 0--5 cm (`soil_carbon`) and 15--30 cm (`soil_carbon_30`) | `SITE` | g kg$^{-1}$ |
+| WAD2M v2.0 (NetCDF, 0.25$^\circ$) | Raster, area-weighted circles | Dynamic (monthly) | inundated wetland fraction within 5/10/25 km (`WAD2M_*km`), its site mean (`WAD2M_between_*`), monthly departure (`WAD2M_within_*`), and `WAD2M_x_MAT_*` | `SITE` + year + month | fraction (0--1) |
+| Fan et al. water table depth | Raster | Dynamic (monthly climatology) | water table depth at the nearest cell and within 5/10/25 km (`WTD_*`) | `SITE` + month | m below surface |
+| GLOBGM v1.0 steady-state water table (teammate) | Raster, about 1 km | Static | water table depth under the tower and within 5/10/25 km (`globgm_wtd*`); share of each circle within 1 m of the surface (`globgm_shallow_*`) | `SITE` | m; fraction |
+| SOIL-WATERGRIDS | Raster | Dynamic (monthly, 2006--2014) | soil saturation (`Sl_*`) and water table depth (`WTDH_*`, `WTDL_*`); only 47--54 sites, not used in models | `SITE` + year + month | fraction; m |
+| ERA5-Land | Raster, about 9 km, circles of 10/25 km | Dynamic (monthly) | soil temperature (`stl1`--`stl4`) and volumetric soil moisture (`swvl1`--`swvl4`) for 4 layers (0--7, 7--28, 28--100, 100--289 cm); lagged top-layer soil temperature | `SITE` + year + month | $^\circ$C; m$^3$ m$^{-3}$ |
+| MODIS MOD17A2HGF v061 (AppEEARS point sample) | Point sample, 500 m | Dynamic (8-day, averaged to monthly) | gross primary productivity `GPP`, last month's `GPP_lag1`, 3-month mean `GPP_3mo` | `SITE` + year + month | kg C m$^{-2}$ per 8 days |
+| JRC Global Surface Water v1.5 (occurrence) | Raster, 30 m, circles of 5/10/25 km | Static (1984--2024 summary) | mean water occurrence (`gsw_occ_*`), share of the circle that is water at least half the time (`gsw_water50_*`), share ever water (`gsw_ever_*`) | `SITE` | %; fraction |
+| Computed in our scripts | Derived | Dynamic or static | season (`season_c`, `season_s`), lagged air temperature (`TA_lag1`, `TA_3mo`), k-means site clusters (`cluster_pred`), soil moisture 0--28 cm, top-layer soil temperature | `SITE` (+ year + month) | unitless; $^\circ$C; mm; categorical |
 
 
 ## Notes
